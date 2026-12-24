@@ -191,11 +191,11 @@ addEventListener('resize', () => req());
 function beginStroke(e, tool, x, y, p) {
   const L = curL(); if (!L.vis && !(tool === 'erase' && ST.eraseAll !== false)) { toast('Essa camada está escondida 👁️'); return false; }
   const b = BRI[ST.b[tkOf(tool)]] || BRI.nanquim, kind = tool === 'smudge' ? 'smudge' : tool === 'paint' ? (b.kind || 'build') : ['shape', 'grad', 'lasso'].includes(tool) ? tool : 'build';
-  let rul = false; if (D.rul && D.rul.on && !['shape', 'grad', 'lasso'].includes(kind) && rulDist(x, y) * view.s < 60) { [x, y] = rulProj(x, y); rul = true; }
+  let clip = null; if (D.rul && D.rul.on && !['shape', 'grad', 'lasso'].includes(kind)) { clip = rulSide(x, y); [x, y] = clampSide(clip, x, y); }
   snapBefore(L);
   Sk = { t0: e.timeStamp, tool, b, pid: e.pointerId, ptype: e.pointerType, mode: kind === 'lasso' ? 'lasso' : ['build', 'shape', 'grad'].includes(kind) ? 'build' : 'direct', kind, path: [[x, y]], x, y, p, lx: x, ly: y, lp: p, acc: 0, sx: x, sy: y, t: e.timeStamp, vp: .7,
     op: getOpFor(tool, b), size: getSizeFor(tool, b), hex: ST.col, carga: hex2rgb(ST.col), bb: [1e9, 1e9, -1e9, -1e9], n: 0, x0: x, y0: y };
-  if (rul) Sk.rul = true;
+  if (clip) Sk.clip = clip;
   if (Sk.mode === 'build') { scx.setTransform(1, 0, 0, 1, 0, 0); scx.globalAlpha = 1; scx.globalCompositeOperation = 'source-over'; scx.clearRect(0, 0, D.w, D.h); }
   if (kind === 'smudge') { const r = Math.ceil(Sk.size / 2) + 2, d = 2 * r; Sk.ss = mkC(d, d); Sk.ssx = Sk.ss.getContext('2d'); Sk.sm = mkC(d, d); Sk.smx = Sk.sm.getContext('2d'); Sk.sr = r; Sk.ssx.drawImage(L.c, x - r, y - r, d, d, 0, 0, d, d); }
   if (!['shape', 'grad', 'lasso'].includes(kind)) dabAt(x, y, p);
@@ -204,7 +204,8 @@ function beginStroke(e, tool, x, y, p) {
 const getSizeFor = (tool, b) => ST.sz[tkOf(tool) + ':' + b.id] ?? b.size;
 const getOpFor = (tool, b) => ST.op[tkOf(tool) + ':' + b.id] ?? (tool === 'smudge' ? .7 : b.op || 1);
 function sample(L, x, y) { const ix = clamp(x | 0, 1, D.w - 2), iy = clamp(y | 0, 1, D.h - 2); const d = L.x.getImageData(ix - 1, iy - 1, 3, 3).data; let r = 0, g = 0, bl = 0, a = 0; for (let i = 0; i < 36; i += 4) { const w = d[i + 3]; r += d[i] * w; g += d[i + 1] * w; bl += d[i + 2] * w; a += w; } return a < 120 ? null : [r / a, g / a, bl / a, a / 9 / 255]; }
-function dabAt(x, y, p) {
+function dabAt(x, y, p) { const k = Sk; if (!k.clip) return dabAt0(x, y, p); const c = k.kind === 'build' ? scx : curL().x; c.save(); clipHalf(c, k.clip); dabAt0(x, y, p); c.restore(); }
+function dabAt0(x, y, p) {
   const k = Sk, b = k.b, L = curL(); k.n++;
   if (k.kind === 'build') { placeDab(scx, b, x, y, p, k.hex, false, 0, k.bb); return; }
   const ctx = L.x; ctx.globalCompositeOperation = L.lock ? 'source-atop' : 'source-over';
@@ -338,7 +339,7 @@ cv.addEventListener('pointermove', e => {
   if (Sk.pick) { pickAt(e.clientX, e.clientY); return; }
   const evs = e.getCoalescedEvents ? e.getCoalescedEvents() : [e];
   for (const ev of (evs.length ? evs : [e])) {
-    let [x, y] = toDoc(ev.clientX, ev.clientY), pr; if (Sk.rul) [x, y] = rulProj(x, y);
+    let [x, y] = toDoc(ev.clientX, ev.clientY), pr; if (Sk.clip) [x, y] = clampSide(Sk.clip, x, y);
     if (ev.pointerType === 'pen') pr = ev.pressure || .5;
     else { const dt = Math.max(1, ev.timeStamp - Sk.t), v = Math.hypot(x - Sk.x, y - Sk.y) * view.s / dt; Sk.vp = Sk.vp * .8 + clamp(1.1 - v * .35, .3, 1) * .2; pr = Sk.vp; Sk.t = ev.timeStamp; Sk.x = x; Sk.y = y; }
     strokeTo(x, y, pr);
@@ -777,20 +778,22 @@ function drawGuides() {
     cx.beginPath(); cx.moveTo(D.w / 2, 0); cx.lineTo(D.w / 2, D.h); cx.moveTo(0, D.h / 2); cx.lineTo(D.w, D.h / 2); cx.strokeStyle = 'rgba(99,102,241,.5)'; cx.stroke(); cx.restore(); }
   const R = RUL(); if (!R.on) return;
   const hb = 34 / view.s, Lh = Math.hypot(D.w, D.h) * 2; cx.save(); cx.translate(R.x, R.y); cx.rotate(R.a);
-  cx.fillStyle = 'rgba(167,139,250,.13)'; cx.fillRect(-Lh, -hb, Lh * 2, hb * 2); cx.lineWidth = 1.2 / view.s; cx.strokeStyle = 'rgba(30,27,75,.55)'; cx.strokeRect(-Lh, -hb, Lh * 2, hb * 2);
+  cx.fillStyle = 'rgba(167,139,250,.13)'; cx.fillRect(-Lh, -hb, Lh * 2, hb * 2); cx.lineWidth = 2.2 / view.s; cx.strokeStyle = '#7c3aed'; cx.strokeRect(-Lh, -hb, Lh * 2, hb * 2);
   const tk = Math.max(10, Math.round(25 / view.s / 10) * 10); cx.beginPath(); for (let t = -Math.floor(Lh / tk) * tk; t <= Lh; t += tk) { const big = Math.round(t / tk) % 5 === 0, l = (big ? 14 : 7) / view.s; cx.moveTo(t, -hb); cx.lineTo(t, -hb + l); cx.moveTo(t, hb); cx.lineTo(t, hb - l); } cx.stroke();
   cx.setLineDash([8 / view.s, 6 / view.s]); cx.strokeStyle = '#7c3aed'; cx.lineWidth = 1.6 / view.s; cx.beginPath(); cx.moveTo(-Lh, 0); cx.lineTo(Lh, 0); cx.stroke(); cx.setLineDash([]);
   cx.rotate(-R.a); cx.fillStyle = '#7c3aed'; cx.beginPath(); cx.arc(0, 0, 7 / view.s, 0, 7); cx.fill(); cx.restore();
 }
 // segurar a caneta parada no fim do risco = vira linha reta
 function holdCheck(sx, sy) {
-  const k = Sk; if (!k || k.mode !== 'build' || k.kind !== 'build' || k.straight || k.rul) return;
+  const k = Sk; if (!k || k.mode !== 'build' || k.kind !== 'build' || k.straight) return;
   if (!k.hold || Math.hypot(sx - k.hold.x, sy - k.hold.y) > 5) { clearTimeout(k.holdT); k.hold = { x: sx, y: sy }; k.holdT = setTimeout(() => { if (Sk !== k) return; const [x, y] = [k.rx ?? k.x0, k.ry ?? k.y0]; if (Math.hypot(x - k.x0, y - k.y0) * view.s < 25) return; k.straight = true; k.ex = x; k.ey = y; redrawStraight(); try { navigator.vibrate && navigator.vibrate(15); } catch (e) {} hud(null, '📏 Linha reta! Mexa para ajustar'); }, 520); }
 }
 function redrawStraight() {
   const k = Sk; let [x, y] = snapAngle(k.x0, k.y0, k.ex, k.ey); scx.setTransform(1, 0, 0, 1, 0, 0); scx.globalAlpha = 1; scx.clearRect(0, 0, D.w, D.h); k.bb = [1e9, 1e9, -1e9, -1e9];
   const d = Math.hypot(x - k.x0, y - k.y0), p = Math.max(.5, k.lp), step = Math.max(.35, k.size * (k.b.minS != null ? k.b.minS + (1 - k.b.minS) * pcurve(p) : 1) * k.b.sp), n = Math.max(1, Math.ceil(d / step));
+  if (k.clip) { scx.save(); clipHalf(scx, k.clip); }
   for (let i = 0; i <= n; i++) placeDab(scx, k.b, k.x0 + (x - k.x0) * i / n, k.y0 + (y - k.y0) * i / n, p, k.hex, false, 0, k.bb);
+  if (k.clip) scx.restore();
   k.lx = x; k.ly = y; k.rx = x; k.ry = y; hud(null, `${degOf(k.x0, k.y0, x, y)}°`); req();
 }
 function gridPanel() {
@@ -798,8 +801,12 @@ function gridPanel() {
   openPnl('grid', `<div class="ph"><h3>▦ Grade</h3></div><div class="chips" style="margin-top:0">${opts.map(([v, n]) => `<button class="chip" data-gr="${v}" aria-pressed="${(ST.grid || 0) === v}">${n}</button>`).join('')}</div>
     <p class="mixtip">Com a grade ligada, as <b>Formas</b> (linha, retângulo, círculo) grudam nos cruzamentos: as linhas ficam certinhas, uma embaixo da outra. A grade não aparece na imagem salva.</p>`, p => p.addEventListener('click', e => { const b = e.target.closest('[data-gr]'); if (!b) return; ST.grid = +b.dataset.gr; saveST(); closePnl(); req(); toast(ST.grid ? '▦ Grade ligada: as formas grudam nela' : 'Grade desligada'); }));
 }
-function toggleRuler() { const R = RUL(); R.on = !R.on; if (R.on) { const [cxd, cyd] = toDoc(innerWidth / 2, innerHeight / 2 - 40); R.x = clamp(cxd, 0, D.w); R.y = clamp(cyd, 0, D.h); if (BT.includes(ST.tool) === false) { ST.tool = 'paint'; saveST(); toolUI(); railUI(); } toast('📏 Desenhe perto da régua para sair reto · arraste a régua com o dedo'); } modeBar(); req(); }
+function toggleRuler() { const R = RUL(); R.on = !R.on; if (R.on) { const [cxd, cyd] = toDoc(innerWidth / 2, innerHeight / 2 - 40); R.x = clamp(cxd, 0, D.w); R.y = clamp(cyd, 0, D.h); if (BT.includes(ST.tool) === false) { ST.tool = 'paint'; saveST(); toolUI(); railUI(); } toast('📏 O pincel e a borracha param na borda da régua · arraste a régua com o dedo'); } modeBar(); req(); }
 let rulDrag = null;
+// régua de verdade: o traço fica do lado em que começou e para na borda
+function rulSide(x, y) { const R = RUL(), nx = -Math.sin(R.a), ny = Math.cos(R.a), d = (x - R.x) * nx + (y - R.y) * ny, sg = d >= 0 ? 1 : -1, hb = 34 / view.s; return { ox: R.x + nx * sg * hb, oy: R.y + ny * sg * hb, nx: nx * sg, ny: ny * sg }; }
+function clampSide(c, x, y) { const s = (x - c.ox) * c.nx + (y - c.oy) * c.ny; return s < 0 ? [x - c.nx * s, y - c.ny * s] : [x, y]; }
+function clipHalf(ctx, c) { const L = 1e5, tx = -c.ny, ty = c.nx; ctx.beginPath(); ctx.moveTo(c.ox + tx * L, c.oy + ty * L); ctx.lineTo(c.ox - tx * L, c.oy - ty * L); ctx.lineTo(c.ox - tx * L + c.nx * L, c.oy - ty * L + c.ny * L); ctx.lineTo(c.ox + tx * L + c.nx * L, c.oy + ty * L + c.ny * L); ctx.closePath(); ctx.clip(); }
 
 /* ---------- avisos e folhas ---------- */
 let tT = null;
