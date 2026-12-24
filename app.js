@@ -161,7 +161,7 @@ function render() {
   cx.imageSmoothingEnabled = view.s < 2.5; cx.imageSmoothingQuality = 'high';
   D.layers.forEach((L, i) => {
     if (!L.vis) return; let src = L.c;
-    if (i === D.cur && Sk && Sk.mode === 'build') { tmpx.globalCompositeOperation = 'copy'; tmpx.globalAlpha = 1; tmpx.drawImage(L.c, 0, 0); commitStroke(tmpx, L); src = tmp; }
+    if (Sk && Sk.mode === 'build' && (i === D.cur || eraseAllOn(Sk))) { tmpx.globalCompositeOperation = 'copy'; tmpx.globalAlpha = 1; tmpx.drawImage(L.c, 0, 0); commitStroke(tmpx, L); src = tmp; }
     cx.globalAlpha = L.op; cx.globalCompositeOperation = L.blend;
     if (i === D.cur && ADJ) cx.filter = ADJ.f;
     if (i === D.cur && TF) { cx.save(); tfApply(cx, TF); cx.drawImage(src, 0, 0); cx.restore(); }
@@ -189,7 +189,7 @@ addEventListener('resize', () => req());
 
 /* ---------- traço ---------- */
 function beginStroke(e, tool, x, y, p) {
-  const L = curL(); if (!L.vis) { toast('Essa camada está escondida 👁️'); return false; }
+  const L = curL(); if (!L.vis && !(tool === 'erase' && ST.eraseAll !== false)) { toast('Essa camada está escondida 👁️'); return false; }
   const b = BRI[ST.b[tkOf(tool)]] || BRI.nanquim, kind = tool === 'smudge' ? 'smudge' : tool === 'paint' ? (b.kind || 'build') : ['shape', 'grad', 'lasso'].includes(tool) ? tool : 'build';
   let rul = false; if (D.rul && D.rul.on && !['shape', 'grad', 'lasso'].includes(kind) && rulDist(x, y) * view.s < 60) { [x, y] = rulProj(x, y); rul = true; }
   snapBefore(L);
@@ -251,6 +251,10 @@ function endStroke(cancel) {
   if (cancel) { L.x.globalCompositeOperation = 'copy'; L.x.drawImage(bc, 0, 0); L.x.globalCompositeOperation = 'source-over'; Sk = null; req(); return; }
   if (k.kind === 'lasso') { Sk = null; finishLasso(k); req(); return; }
   if (!['shape', 'grad'].includes(k.kind) && !k.straight && k.rx != null) for (let i = 0; i < 8 && Math.hypot(k.rx - k.lx, k.ry - k.ly) > .8; i++) strokeTo(k.rx, k.ry, k.lp);
+  if (eraseAllOn(k)) { Sk = k; const ls = D.layers.filter(z => z.vis), x = clamp(Math.floor(k.bb[0]), 0, D.w), y = clamp(Math.floor(k.bb[1]), 0, D.h), w = clamp(Math.ceil(k.bb[2]), 0, D.w) - x, h = clamp(Math.ceil(k.bb[3]), 0, D.h) - y;
+    Sk = null; if (w <= 0 || h <= 0) { req(); return; }
+    const ent = ls.map(Lz => { const b = Lz.x.getImageData(x, y, w, h); Sk = k; commitStroke(Lz.x, Lz); Sk = null; Lz.dirty = true; return { Lz, b, a: Lz.x.getImageData(x, y, w, h) }; });
+    pushUndo({ u: () => ent.forEach(e => { e.Lz.x.putImageData(e.b, x, y); e.Lz.dirty = true; }), r: () => ent.forEach(e => { e.Lz.x.putImageData(e.a, x, y); e.Lz.dirty = true; }), bytes: w * h * 8 * ent.length }); touchDoc(); req(); return; }
   if (k.mode === 'build') commitStroke(L.x, L);
   Sk = null; endPx(L, k.bb); if (k.tool === 'paint' || k.tool === 'shape') addRecent(k.hex); req();
 }
@@ -385,7 +389,9 @@ $('#bUndo').onclick = undo; $('#bRedo').onclick = redo;
 $('#bPick').onclick = () => { pickMode = !pickMode; $('#bPick').classList.toggle('on', pickMode); if (pickMode) toast('Toque no desenho para pegar a cor'); dockMark(); };
 
 /* ---------- ferramentas e painéis ---------- */
-function setTool(t) { if (TF || ADJ) return; const was = ST.tool; ST.tool = t; saveST(); toolUI(); railUI(); if (was === t && BT.includes(t)) brushPanel(); else if (was === t && t === 'fill') fillPanel(); else if (pnlKind === 'brush' && BT.includes(t)) brushPanel(); else closePnl(); if (t === 'fill' && was !== t) toast('🪣 Balde: toque numa área para pintar'); }
+const eraseAllOn = k => k && k.tool === 'erase' && ST.eraseAll !== false;
+function setTool(t) { if (TF || ADJ) return; const was = ST.tool; if (t === 'erase' && was !== 'erase') { for (const key in ST.op) if (key.startsWith('erase:')) delete ST.op[key]; }
+  ST.tool = t; saveST(); toolUI(); railUI(); if (was === t && BT.includes(t)) brushPanel(); else if (was === t && t === 'fill') fillPanel(); else if (pnlKind === 'brush' && BT.includes(t)) brushPanel(); else closePnl(); if (t === 'fill' && was !== t) toast('🪣 Balde: toque numa área para pintar'); }
 function toolUI() { dockTop(); $('#bCol').style.setProperty('--c', ST.col); $('#ed').classList.toggle('right', !!ST.right); modeBar(); }
 let pnlKind = null;
 function openPnl(kind, html, bind, left) { const o = $('#pnl'), p = o.cloneNode(false); o.replaceWith(p); pnlKind = kind; p.className = left ? 'left' : ''; p.innerHTML = html; p.hidden = false; bind && bind(p); }
@@ -404,9 +410,11 @@ function brushPanel() {
   openPnl('brush', `<div class="ph"><h3>${title}</h3></div>${cats.map(c => `<div class="cat">${c}</div><div class="brl">${BR.filter(b => b.cat === c).map(b => `<button class="br ${ST.b[tool] === b.id ? 'on' : ''}" data-b="${b.id}"><span>${b.n}${b.kind === 'mix' ? ' 🎨' : ''}</span><canvas></canvas></button>`).join('')}</div>`).join('')}
     <div class="sep" style="margin-top:14px"></div>
     <div class="row2">Estabilizar<input type="range" id="rStab" min="0" max="0.95" step="0.05" value="${ST.stab}"><b id="vStab" style="width:38px;text-align:right">${Math.round(ST.stab * 100)}%</b></div>
+    ${tool === 'erase' ? `<span class="lbl">A borracha apaga</span><div class="seg" id="eAll"><button data-ea="1" aria-pressed="${ST.eraseAll !== false}">Tudo que aparece</button><button data-ea="0" aria-pressed="${ST.eraseAll === false}">Só a camada escolhida</button></div>` : ''}
     <p class="mixtip">${tool === 'paint' ? '🎨 Tinta a óleo e Aquarela misturam com a cor que já está no desenho, como tinta de verdade.' : tool === 'smudge' ? 'Arraste por cima das cores para espalhar e misturar. A opacidade da barra lateral é a força.' : 'A borracha usa o formato do pincel escolhido.'} Estabilizar deixa as linhas mais lisas.</p>`, p => {
     p.querySelectorAll('.br').forEach(bt => previewStroke(bt.querySelector('canvas'), BRI[bt.dataset.b], tool));
     p.addEventListener('click', e => { const b = e.target.closest('[data-b]'); if (!b) return; ST.b[tool] = b.dataset.b; saveST(); p.querySelectorAll('.br').forEach(x => x.classList.toggle('on', x === b)); railUI(); });
+    const ea = p.querySelector('#eAll'); if (ea) ea.onclick = e => { const b = e.target.closest('[data-ea]'); if (!b) return; ST.eraseAll = b.dataset.ea === '1'; saveST(); ea.querySelectorAll('button').forEach(z => z.setAttribute('aria-pressed', z === b)); };
     p.querySelector('#rStab').oninput = e => { ST.stab = +e.target.value; p.querySelector('#vStab').textContent = Math.round(ST.stab * 100) + '%'; saveST(); };
   });
 }
