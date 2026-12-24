@@ -48,11 +48,19 @@ const BR = [
   { id: 'neon', n: 'Neon', cat: 'Efeitos', tip: 'round', h: 0, size: 36, minS: .6, flow: .3, sp: .06, glow: 1 },
   { id: 'estrela', n: 'Brilhos', cat: 'Efeitos', tip: 'star', size: 30, minS: .5, flow: .9, sp: 1.6, jit: .7, rot: 1 },
   { id: 'duro', n: 'Redondo duro', cat: 'Básico', tip: 'round', h: .97, size: 24, minS: 1, flow: 1, sp: .05 },
-  { id: 'macio', n: 'Redondo macio', cat: 'Básico', tip: 'round', h: .1, size: 50, minS: 1, pop: 1, flow: .45, sp: .06 }
+  { id: 'macio', n: 'Redondo macio', cat: 'Básico', tip: 'round', h: .1, size: 50, minS: 1, pop: 1, flow: .45, sp: .06 },
+  { id: 'lapiscor', n: 'Lápis de cor', cat: 'Esboço', tip: 'grain', h: .75, size: 9, minS: .55, pop: 1, flow: .7, sp: .12 },
+  { id: 'brushpen', n: 'Caneta pincel', cat: 'Tinta', tip: 'round', h: 1, size: 16, minS: .05, flow: 1, sp: .03 },
+  { id: 'mtexto', n: 'Marca-texto', cat: 'Tinta', tip: 'round', h: .9, size: 30, minS: 1, flow: 1, sp: .04, asp: .3, ang: -.3, op: .4 },
+  { id: 'seco', n: 'Pincel seco', cat: 'Pintura', tip: 'bristle', size: 34, minS: .5, pop: 1, flow: .55, sp: .06 },
+  { id: 'nuvem', n: 'Nuvem', cat: 'Efeitos', tip: 'round', h: 0, size: 120, minS: .7, flow: .1, sp: .12, jit: .7 },
+  { id: 'pontos', n: 'Pontilhismo', cat: 'Efeitos', tip: 'round', h: .95, size: 12, minS: .5, flow: .95, sp: 1.6, jit: .9 },
+  { id: 'grama', n: 'Grama', cat: 'Efeitos', tip: 'blade', size: 44, minS: .5, flow: .9, sp: .35, jit: .4, rotJ: .35 }
 ];
 const BRI = Object.fromEntries(BR.map(b => [b.id, b]));
-const curB = () => BRI[ST.b[ST.tool === 'shape' || ST.tool === 'fill' ? 'paint' : ST.tool]] || BRI.nanquim;
-const toolKey = () => ST.tool === 'shape' || ST.tool === 'fill' ? 'paint' : ST.tool;
+const toolKey = () => ['paint', 'smudge', 'erase'].includes(ST.tool) ? ST.tool : 'paint';
+const curB = () => BRI[ST.b[toolKey()]] || BRI.nanquim;
+const tkOf = t => ['paint', 'smudge', 'erase'].includes(t) ? t : 'paint';
 const getSize = () => ST.sz[toolKey() + ':' + curB().id] ?? curB().size;
 const getOp = () => ST.op[toolKey() + ':' + curB().id] ?? (toolKey() === 'smudge' ? .7 : curB().op || 1);
 
@@ -61,6 +69,7 @@ const TIPS = new Map();
 function makeTip(t, h, v) {
   const S = 160, c = mkC(S, S), x = c.getContext('2d'), r = S / 2;
   if (t === 'bristle') { for (let i = 0; i < 55; i++) { const a = Math.random() * 6.283, d = Math.sqrt(Math.random()) * r * .82, rr = r * (.08 + Math.random() * .12); x.globalAlpha = .35 + Math.random() * .6; x.fillStyle = '#fff'; x.beginPath(); x.arc(r + Math.cos(a) * d, r + Math.sin(a) * d, rr, 0, 7); x.fill(); } return c; }
+  if (t === 'blade') { x.fillStyle = '#fff'; for (let i = 0; i < 6; i++) { const bx = r + (Math.random() - .5) * r * 1.1, tx = bx + (Math.random() - .5) * r * .9, ty = Math.random() * r * .7, w = 3 + Math.random() * 5; x.globalAlpha = .6 + Math.random() * .4; x.beginPath(); x.moveTo(bx - w, S); x.quadraticCurveTo(bx, r, tx, ty); x.quadraticCurveTo(bx + w * .4, r, bx + w, S); x.fill(); } return c; }
   if (t === 'star') { x.fillStyle = '#fff'; x.translate(r, r); x.beginPath(); for (let i = 0; i < 8; i++) { const rr = i % 2 ? r * .16 : r * .95, a = i * Math.PI / 4; x.lineTo(Math.cos(a) * rr, Math.sin(a) * rr); } x.fill(); const g = x.createRadialGradient(0, 0, 0, 0, 0, r * .45); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(-r, -r, S, S); return c; }
   if (h >= .97) { x.fillStyle = '#fff'; x.beginPath(); x.arc(r, r, r - 1, 0, 7); x.fill(); }
   else { const g = x.createRadialGradient(r, r, 0, r, r, r); g.addColorStop(0, '#fff'); g.addColorStop(clamp(h, .01, .99), 'rgba(255,255,255,1)'); if (h < .5) g.addColorStop(Math.min(.99, h + (1 - h) * .5), 'rgba(255,255,255,.35)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, S, S); }
@@ -88,7 +97,7 @@ function placeDab(ctx, b, x, y, p, hex, dyn, angBase, bb) {
   const pc = pcurve(p); let size = Sk ? Sk.size : getSize(); size *= b.minS != null ? b.minS + (1 - b.minS) * pc : 1;
   let a = b.flow * (b.pop ? .12 + .88 * pc : 1);
   if (b.jit) { size *= 1 + (Math.random() - .5) * b.jit; x += (Math.random() - .5) * size * b.jit * .6; y += (Math.random() - .5) * size * b.jit * .6; }
-  const ang = b.rot ? Math.random() * 6.283 : b.ang || 0;
+  const ang = b.rot ? Math.random() * 6.283 : b.rotJ ? (Math.random() - .5) * 2 * b.rotJ : b.ang || 0;
   for (const [sx, sy, flip] of symPts(x, y)) {
     if (b.spray) { const r = size / 2; for (let i = 0; i < b.spray; i++) { const t = Math.random() * 6.283, d = Math.sqrt(Math.random()) * r; drawTip(ctx, b, sx + Math.cos(t) * d, sy + Math.sin(t) * d, Math.max(1, size * .05 * (.5 + Math.random())), a * (.4 + Math.random() * .6), hex, dyn, 0); } }
     else drawTip(ctx, b, sx, sy, size, a, hex, dyn, flip ? -ang : ang);
@@ -166,30 +175,31 @@ function render() {
     if (ST.sym === 'v' || ST.sym === 'q') { cx.moveTo(D.w / 2, 0); cx.lineTo(D.w / 2, D.h); } if (ST.sym === 'q') { cx.moveTo(0, D.h / 2); cx.lineTo(D.w, D.h / 2); }
     if (ST.sym[0] === 'm') { const n = ST.sym === 'm6' ? 6 : 8, R = Math.hypot(D.w, D.h) / 2; for (let k = 0; k < n; k++) { const a = k * Math.PI * 2 / n - Math.PI / 2; cx.moveTo(D.w / 2, D.h / 2); cx.lineTo(D.w / 2 + Math.cos(a) * R, D.h / 2 + Math.sin(a) * R); } }
     cx.stroke(); cx.setLineDash([]); }
+  if (Sk && Sk.kind === 'lasso' && Sk.path.length > 1) { cx.beginPath(); Sk.path.forEach(([x, y], i) => i ? cx.lineTo(x, y) : cx.moveTo(x, y)); cx.closePath(); cx.fillStyle = 'rgba(192,132,252,.15)'; cx.fill(); cx.lineWidth = 2 / view.s; cx.setLineDash([7 / view.s, 5 / view.s]); cx.strokeStyle = '#7c3aed'; cx.stroke(); cx.strokeStyle = '#fff'; cx.lineDashOffset = 7 / view.s; cx.stroke(); cx.setLineDash([]); cx.lineDashOffset = 0; }
   if (pick) { cx.setTransform(dpr, 0, 0, dpr, 0, 0); const { sx, sy, col } = pick; cx.lineWidth = 12; cx.strokeStyle = col; cx.beginPath(); cx.arc(sx, sy - 70, 36, 0, 7); cx.stroke(); cx.lineWidth = 2; cx.strokeStyle = '#fff'; cx.beginPath(); cx.arc(sx, sy - 70, 42, 0, 7); cx.stroke(); cx.beginPath(); cx.arc(sx, sy - 70, 30, 0, 7); cx.stroke(); }
 }
 function commitStroke(ctx, L) {
   ctx.globalAlpha = Sk.op; ctx.globalCompositeOperation = Sk.tool === 'erase' ? 'destination-out' : L.lock ? 'source-atop' : 'source-over';
   ctx.drawImage(sc, 0, 0); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
 }
-function fitView() { const W = innerWidth, H = innerHeight, top = 60; const s = Math.min((W - 70) / D.w, (H - top - 24) / D.h); view = { s, r: 0, x: (W - D.w * s) / 2 + 18, y: top + (H - top - D.h * s) / 2 }; req(); }
+function fitView() { const W = innerWidth, H = innerHeight, top = 60, bot = ($('#dock').offsetHeight || 120) + 12; const s = Math.min((W - 70) / D.w, (H - top - bot - 12) / D.h); view = { s, r: 0, x: (W - D.w * s) / 2 + 18, y: top + (H - top - bot - D.h * s) / 2 }; req(); }
 function toDoc(sx, sy) { const dx = sx - view.x, dy = sy - view.y, c = Math.cos(-view.r), s = Math.sin(-view.r); return [(dx * c - dy * s) / view.s, (dx * s + dy * c) / view.s]; }
 addEventListener('resize', () => req());
 
 /* ---------- traço ---------- */
 function beginStroke(e, tool, x, y, p) {
   const L = curL(); if (!L.vis) { toast('Essa camada está escondida 👁️'); return false; }
-  const b = BRI[ST.b[tool === 'shape' ? 'paint' : tool]] || BRI.nanquim, kind = tool === 'smudge' ? 'smudge' : tool === 'paint' ? (b.kind || 'build') : tool === 'shape' ? 'shape' : 'build';
+  const b = BRI[ST.b[tkOf(tool)]] || BRI.nanquim, kind = tool === 'smudge' ? 'smudge' : tool === 'paint' ? (b.kind || 'build') : ['shape', 'grad', 'lasso'].includes(tool) ? tool : 'build';
   snapBefore(L);
-  Sk = { t0: e.timeStamp, tool, b, pid: e.pointerId, ptype: e.pointerType, mode: kind === 'build' || kind === 'shape' ? 'build' : 'direct', kind, x, y, p, lx: x, ly: y, lp: p, acc: 0, sx: x, sy: y, t: e.timeStamp, vp: .7,
+  Sk = { t0: e.timeStamp, tool, b, pid: e.pointerId, ptype: e.pointerType, mode: kind === 'lasso' ? 'lasso' : ['build', 'shape', 'grad'].includes(kind) ? 'build' : 'direct', kind, path: [[x, y]], x, y, p, lx: x, ly: y, lp: p, acc: 0, sx: x, sy: y, t: e.timeStamp, vp: .7,
     op: getOpFor(tool, b), size: getSizeFor(tool, b), hex: ST.col, carga: hex2rgb(ST.col), bb: [1e9, 1e9, -1e9, -1e9], n: 0, x0: x, y0: y };
   if (Sk.mode === 'build') { scx.setTransform(1, 0, 0, 1, 0, 0); scx.globalAlpha = 1; scx.globalCompositeOperation = 'source-over'; scx.clearRect(0, 0, D.w, D.h); }
   if (kind === 'smudge') { const r = Math.ceil(Sk.size / 2) + 2, d = 2 * r; Sk.ss = mkC(d, d); Sk.ssx = Sk.ss.getContext('2d'); Sk.sm = mkC(d, d); Sk.smx = Sk.sm.getContext('2d'); Sk.sr = r; Sk.ssx.drawImage(L.c, x - r, y - r, d, d, 0, 0, d, d); }
-  if (kind !== 'shape') dabAt(x, y, p);
+  if (!['shape', 'grad', 'lasso'].includes(kind)) dabAt(x, y, p);
   return true;
 }
-const getSizeFor = (tool, b) => ST.sz[(tool === 'shape' ? 'paint' : tool) + ':' + b.id] ?? b.size;
-const getOpFor = (tool, b) => ST.op[(tool === 'shape' ? 'paint' : tool) + ':' + b.id] ?? (tool === 'smudge' ? .7 : b.op || 1);
+const getSizeFor = (tool, b) => ST.sz[tkOf(tool) + ':' + b.id] ?? b.size;
+const getOpFor = (tool, b) => ST.op[tkOf(tool) + ':' + b.id] ?? (tool === 'smudge' ? .7 : b.op || 1);
 function sample(L, x, y) { const ix = clamp(x | 0, 1, D.w - 2), iy = clamp(y | 0, 1, D.h - 2); const d = L.x.getImageData(ix - 1, iy - 1, 3, 3).data; let r = 0, g = 0, bl = 0, a = 0; for (let i = 0; i < 36; i += 4) { const w = d[i + 3]; r += d[i] * w; g += d[i + 1] * w; bl += d[i + 2] * w; a += w; } return a < 120 ? null : [r / a, g / a, bl / a, a / 9 / 255]; }
 function dabAt(x, y, p) {
   const k = Sk, b = k.b, L = curL(); k.n++;
@@ -208,6 +218,8 @@ function dabAt(x, y, p) {
 }
 function strokeTo(x, y, p, t) {
   const k = Sk; if (k.kind === 'shape') { k.x = x; k.y = y; drawShape(); return; }
+  if (k.kind === 'grad') { k.x = x; k.y = y; drawGrad(); return; }
+  if (k.kind === 'lasso') { const l = k.path[k.path.length - 1]; if (Math.hypot(x - l[0], y - l[1]) * view.s > 3) k.path.push([x, y]); req(); return; }
   k.rx = x; k.ry = y; const s = ST.stab; k.sx += (x - k.sx) * (1 - s * .92); k.sy += (y - k.sy) * (1 - s * .92); x = k.sx; y = k.sy;
   const dx = x - k.lx, dy = y - k.ly, dist = Math.hypot(dx, dy); if (dist < .01) return;
   const b = k.b, step = Math.max(.35, k.size * (b.minS != null ? b.minS + (1 - b.minS) * pcurve(Math.min(p, k.lp)) : 1) * b.sp);
@@ -231,7 +243,8 @@ function drawShape() {
 function endStroke(cancel) {
   const k = Sk; if (!k) return; const L = curL();
   if (cancel) { L.x.globalCompositeOperation = 'copy'; L.x.drawImage(bc, 0, 0); L.x.globalCompositeOperation = 'source-over'; Sk = null; req(); return; }
-  if (k.kind !== 'shape' && k.rx != null) for (let i = 0; i < 8 && Math.hypot(k.rx - k.lx, k.ry - k.ly) > .8; i++) strokeTo(k.rx, k.ry, k.lp);
+  if (k.kind === 'lasso') { Sk = null; finishLasso(k); req(); return; }
+  if (!['shape', 'grad'].includes(k.kind) && k.rx != null) for (let i = 0; i < 8 && Math.hypot(k.rx - k.lx, k.ry - k.ly) > .8; i++) strokeTo(k.rx, k.ry, k.lp);
   if (k.mode === 'build') commitStroke(L.x, L);
   Sk = null; endPx(L, k.bb); if (k.tool === 'paint' || k.tool === 'shape') addRecent(k.hex); req();
 }
@@ -298,6 +311,7 @@ cv.addEventListener('pointerdown', e => {
   const [x, y] = toDoc(p0.x, p0.y), pr = e.pointerType === 'pen' ? (e.pressure || .5) : .7;
   if (tool === 'pick') { Sk = { pick: true, pid: e.pointerId, ptype: e.pointerType }; pickAt(p0.x, p0.y); return; }
   if (tool === 'fill') { fillAt(x, y); return; }
+  if (tool === 'text') { if (x >= 0 && y >= 0 && x < D.w && y < D.h) textDialog(x, y); return; }
   if (beginStroke(e, tool, x, y, pr)) req();
 }, { passive: false });
 cv.addEventListener('pointermove', e => {
@@ -324,7 +338,7 @@ function pUp(e) {
     return;
   }
   if (!Sk || Sk.pid !== e.pointerId) return;
-  if (Sk.pick) { Sk = null; pick = null; if (pickMode) { pickMode = false; $('#bPick').classList.remove('on'); } addRecent(ST.col); req(); return; }
+  if (Sk.pick) { Sk = null; pick = null; if (pickMode) { pickMode = false; $('#bPick').classList.remove('on'); dockMark(); } addRecent(ST.col); req(); return; }
   endStroke(e.type === 'pointercancel' && Sk.n < 3);
 }
 cv.addEventListener('pointerup', pUp); cv.addEventListener('pointercancel', pUp);
@@ -354,18 +368,17 @@ function vslider(el, set) {
 vslider($('#sSize'), v => { const s = Math.round(v2sz(v) * 10) / 10; ST.sz[toolKey() + ':' + curB().id] = s; saveST(); railUI(); hud(s, `${s < 10 ? s.toFixed(1).replace('.', ',') : Math.round(s)} px`); });
 vslider($('#sOp'), v => { const o = Math.max(.02, v); ST.op[toolKey() + ':' + curB().id] = o; saveST(); railUI(); hud(null, (ST.tool === 'smudge' ? 'Força ' : 'Opacidade ') + Math.round(o * 100) + '%'); });
 $('#bUndo').onclick = undo; $('#bRedo').onclick = redo;
-$('#bPick').onclick = () => { pickMode = !pickMode; $('#bPick').classList.toggle('on', pickMode); if (pickMode) toast('Toque no desenho para pegar a cor'); };
+$('#bPick').onclick = () => { pickMode = !pickMode; $('#bPick').classList.toggle('on', pickMode); if (pickMode) toast('Toque no desenho para pegar a cor'); dockMark(); };
 
 /* ---------- ferramentas e painéis ---------- */
-function setTool(t) { if (TF || ADJ) return; const was = ST.tool; ST.tool = t; saveST(); toolUI(); railUI(); if (was === t && t !== 'fill') brushPanel(); else if (was === t && t === 'fill') fillPanel(); else if (pnlKind === 'brush') brushPanel(); else closePnl(); if (t === 'fill' && was !== t) toast('🪣 Balde: toque numa área para pintar'); }
-function toolUI() { document.querySelectorAll('#tb .tool').forEach(b => b.classList.toggle('on', b.dataset.tool === ST.tool)); $('#bCol').style.setProperty('--c', ST.col); $('#ed').classList.toggle('right', !!ST.right); modeBar(); }
-document.querySelectorAll('#tb .tool').forEach(b => b.onclick = () => setTool(b.dataset.tool));
+function setTool(t) { if (TF || ADJ) return; const was = ST.tool; ST.tool = t; saveST(); toolUI(); railUI(); if (was === t && BT.includes(t)) brushPanel(); else if (was === t && t === 'fill') fillPanel(); else if (pnlKind === 'brush' && BT.includes(t)) brushPanel(); else closePnl(); if (t === 'fill' && was !== t) toast('🪣 Balde: toque numa área para pintar'); }
+function toolUI() { dockTop(); $('#bCol').style.setProperty('--c', ST.col); $('#ed').classList.toggle('right', !!ST.right); modeBar(); }
 let pnlKind = null;
 function openPnl(kind, html, bind, left) { const o = $('#pnl'), p = o.cloneNode(false); o.replaceWith(p); pnlKind = kind; p.className = left ? 'left' : ''; p.innerHTML = html; p.hidden = false; bind && bind(p); }
-function closePnl() { if (pnlKind === 'col') saveMixPad(); pnlKind = null; const p = $('#pnl'); p.hidden = true; p.innerHTML = ''; }
-function previewStroke(c, b, tool) {
+function closePnl() { if (pnlKind === 'col') saveMixPad(); pnlKind = null; const p = $('#pnl'); p.hidden = true; p.innerHTML = ''; dockMark(); }
+function previewStroke(c, b, tool, cap = 26) {
   const dpr = DPR(), w = c.clientWidth || 220, h = c.clientHeight || 40; c.width = w * dpr; c.height = h * dpr; const x = c.getContext('2d'); x.scale(dpr, dpr);
-  const save = Sk; Sk = { size: Math.min(b.size, 26) * (b.id === 'aero' || b.id === 'macio' ? 1 : 1), op: 1 }; const col = tool === 'erase' ? '#8b8496' : tool === 'smudge' ? '#7c3aed' : '#2b2440';
+  const save = Sk; Sk = { size: Math.min(b.size, cap) * (b.id === 'aero' || b.id === 'macio' ? 1 : 1), op: 1 }; const col = tool === 'erase' ? '#8b8496' : tool === 'smudge' ? '#7c3aed' : '#2b2440';
   if (tool === 'smudge') { x.fillStyle = '#f472b6'; x.fillRect(w * .1, 0, w * .25, h); x.fillStyle = '#60a5fa'; x.fillRect(w * .55, 0, w * .25, h); }
   const sym = ST.sym; ST.sym = 'off'; const Dw = D; if (!D) D = { w: 1, h: 1 };
   for (let i = 0; i <= 120; i++) { if (b.sp > 1 && i % 12) continue; const t = i / 120, px = 14 + t * (w - 28), py = h / 2 + Math.sin(t * Math.PI * 2) * h * .22, p = Math.sin(t * Math.PI) * .9 + .1; placeDab(x, b, px, py, p, col, false); }
@@ -401,8 +414,8 @@ const PALS = {
   'Noite e neon': ['#0f172a', '#1e1b4b', '#312e81', '#4c1d95', '#581c87', '#831843', '#f0abfc', '#e879f9', '#22d3ee', '#2dd4bf', '#a3e635', '#facc15', '#fb7185', '#f472b6', '#818cf8', '#ffffff', '#64748b', '#020617']
 };
 let HSV = rgb2hsv(hex2rgb(ST.col)), prevCol = ST.col;
-function setColor(hex, fromPick) { ST.col = hex; if (!fromPick || pnlKind === 'col') HSV = rgb2hsv(hex2rgb(hex)); saveST(); $('#bCol').style.setProperty('--c', hex); if (pnlKind === 'col') colUI(); }
-function addRecent(hex) { ST.recents = [hex, ...ST.recents.filter(c => c !== hex)].slice(0, 18); saveST(); }
+function setColor(hex, fromPick) { ST.col = hex; if (!fromPick || pnlKind === 'col') HSV = rgb2hsv(hex2rgb(hex)); saveST(); $('#bCol').style.setProperty('--c', hex); if (pnlKind === 'col') colUI(); const dc = document.querySelector('#dCols .dcur'); if (dc) dc.style.setProperty('--c', hex); }
+function addRecent(hex) { const n = ST.recents[0] !== hex; ST.recents = [hex, ...ST.recents.filter(c => c !== hex)].slice(0, 18); saveST(); if (n && D && !$('#ed').hidden) dockTop(); }
 let colTab = 'disco';
 function colorPanel() {
   prevCol = ST.col; HSV = rgb2hsv(hex2rgb(ST.col));
@@ -561,15 +574,19 @@ function modeBar() {
   if (TF) h = `<span class="mt">✥ Mover/girar</span><button data-m="fh">↔</button><button data-m="fv">↕</button><button data-m="r90">⟳ 90°</button><button data-m="fit">⤢ Encaixar</button><button data-m="no">Cancelar</button><button class="ok" data-m="ok">Aplicar ✓</button>`;
   else if (ADJ) h = `<div class="adj">${[['h', 'Matiz', -180, 180], ['s', 'Saturação', 0, 250], ['b', 'Brilho', 0, 250], ['c', 'Contraste', 0, 250], ['bl', 'Desfoque', 0, 30]].map(([k, n, a, b]) => `<span>${n}</span><input type="range" data-adj="${k}" min="${a}" max="${b}" value="${ADJ[k]}">`).join('')}</div><button data-m="ano">Cancelar</button><button class="ok" data-m="aok">Aplicar ✓</button>`;
   else if (ST.tool === 'shape') h = `<span class="mt">Formas</span>${[['line', '╱ Linha'], ['rect', '▭ Retângulo'], ['ell', '◯ Círculo']].map(([k, n]) => `<button data-sh="${k}" aria-pressed="${ST.shape === k}">${n}</button>`).join('')}<button data-m="sfill" aria-pressed="${ST.shapeFill}">◼ Cheia</button><button data-m="sx">✕</button>`;
-  m.innerHTML = h; m.hidden = !h;
+  else if (ST.tool === 'grad') h = `<span class="mt">🌈</span>${[['lin', '▬ Reto'], ['radial', '◉ Redondo']].map(([k, n]) => `<button data-gt="${k}" aria-pressed="${(ST.gradType || 'lin') === k}">${n}</button>`).join('')}<span class="mt">até</span>${[['clear', 'Transparente'], ['white', 'Branco'], ['black', 'Preto'], ['col2', 'Cor anterior']].map(([k, n]) => `<button data-ge="${k}" aria-pressed="${(ST.gradEnd || 'clear') === k}">${n}</button>`).join('')}<button data-m="sx">✕</button>`;
+  else if (ST.tool === 'lasso') h = `<span class="mt">✂️ Contorne a parte</span><button data-lc="0" aria-pressed="${!ST.lassoCopy}">Recortar</button><button data-lc="1" aria-pressed="${!!ST.lassoCopy}">Copiar</button><button data-m="sx">✕</button>`;
+  else if (ST.tool === 'text') h = `<span class="mt">🔤 Toque onde quer o texto</span><button data-m="sx">✕</button>`;
+  m.innerHTML = h; m.hidden = !h; m.classList.toggle('adjm', !!ADJ); dockMark();
 }
 $('#modebar').addEventListener('click', e => {
   const s = e.target.closest('[data-sh]'); if (s) { ST.shape = s.dataset.sh; saveST(); modeBar(); return; }
+  const gx = e.target.closest('[data-gt],[data-ge],[data-lc]'); if (gx) { if (gx.dataset.gt) ST.gradType = gx.dataset.gt; if (gx.dataset.ge) ST.gradEnd = gx.dataset.ge; if (gx.dataset.lc) ST.lassoCopy = gx.dataset.lc === '1'; saveST(); modeBar(); return; }
   const b = e.target.closest('[data-m]'); if (!b) return; const m = b.dataset.m;
   if (m === 'fh') { TF.fx *= -1; req(); } if (m === 'fv') { TF.fy *= -1; req(); } if (m === 'r90') { TF.r += Math.PI / 2; req(); }
   if (m === 'fit') { const [x0, y0, x1, y1] = TF.box, s = Math.min(D.w / (x1 - x0), D.h / (y1 - y0)); TF.s = s; TF.r = 0; TF.x = -((x0 + x1) / 2 - D.w / 2) * s * TF.fx; TF.y = -((y0 + y1) / 2 - D.h / 2) * s * TF.fy; req(); }
   if (m === 'ok' || m === 'no') endTF(m === 'ok'); if (m === 'aok' || m === 'ano') endADJ(m === 'aok');
-  if (m === 'sfill') { ST.shapeFill = !ST.shapeFill; saveST(); modeBar(); } if (m === 'sx') { ST.tool = 'paint'; saveST(); toolUI(); }
+  if (m === 'sfill') { ST.shapeFill = !ST.shapeFill; saveST(); modeBar(); } if (m === 'sx') { ST.tool = 'paint'; saveST(); toolUI(); railUI(); }
 });
 $('#modebar').addEventListener('input', e => { const k = e.target.dataset.adj; if (!k || !ADJ) return; ADJ[k] = +e.target.value; ADJ.f = adjF(ADJ); req(); });
 
@@ -628,6 +645,94 @@ async function exportImg(m) {
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 800); toast('Imagem salva ⬇️');
 }
 
+/* ---------- novas ferramentas: degradê, recortar, texto ---------- */
+function drawGrad() {
+  const k = Sk, [r, g, b] = hex2rgb(k.hex); scx.setTransform(1, 0, 0, 1, 0, 0); scx.globalAlpha = 1; scx.clearRect(0, 0, D.w, D.h);
+  const dist = Math.hypot(k.x - k.x0, k.y - k.y0); if (dist < 2) return;
+  const gr = ST.gradType === 'radial' ? scx.createRadialGradient(k.x0, k.y0, 0, k.x0, k.y0, dist) : scx.createLinearGradient(k.x0, k.y0, k.x, k.y);
+  const end = ST.gradEnd === 'white' ? '#ffffff' : ST.gradEnd === 'black' ? '#000000' : ST.gradEnd === 'col2' ? (ST.recents.find(c => c !== k.hex) || '#ffffff') : `rgba(${r},${g},${b},0)`;
+  gr.addColorStop(0, k.hex); gr.addColorStop(1, end); scx.fillStyle = gr; scx.fillRect(0, 0, D.w, D.h); k.bb = [0, 0, D.w, D.h]; req();
+}
+function finishLasso(k) {
+  const pth = k.path; if (pth.length < 4) return; const L = curL();
+  let area = 0; for (let i = 0; i < pth.length; i++) { const a = pth[i], b = pth[(i + 1) % pth.length]; area += a[0] * b[1] - b[0] * a[1]; } if (Math.abs(area) / 2 < 64) return;
+  if (D.layers.length >= maxLayers()) { toast('Máximo de camadas: junte algumas antes de recortar'); return; }
+  const clip = ctx => { ctx.beginPath(); pth.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.closePath(); ctx.clip(); };
+  const nl = newLayer(ST.lassoCopy ? 'Cópia' : 'Recorte'); nl.op = L.op; nl.blend = L.blend;
+  nl.x.save(); clip(nl.x); nl.x.drawImage(L.c, 0, 0); nl.x.restore();
+  const before = ST.lassoCopy ? null : L.x.getImageData(0, 0, D.w, D.h);
+  if (!ST.lassoCopy) { L.x.save(); clip(L.x); L.x.clearRect(0, 0, D.w, D.h); L.x.restore(); }
+  const afterI = before && L.x.getImageData(0, 0, D.w, D.h), at = D.cur + 1;
+  D.layers.splice(at, 0, nl); D.cur = at; L.dirty = true;
+  pushUndo({ u: () => { if (before) { L.x.putImageData(before, 0, 0); L.dirty = true; } D.layers.splice(D.layers.indexOf(nl), 1); D.cur = Math.max(0, D.layers.indexOf(L)); },
+    r: () => { if (afterI) { L.x.putImageData(afterI, 0, 0); L.dirty = true; } D.layers.splice(D.layers.indexOf(L) + 1, 0, nl); D.cur = D.layers.indexOf(nl); nl.dirty = true; }, bytes: D.w * D.h * (before ? 12 : 4) });
+  touchDoc(); startTF(); if (TF) toast(ST.lassoCopy ? '📑 Copiado! Arraste para mover a cópia' : '✂️ Recortado! Arraste para mover · 2 dedos giram e aumentam');
+  else { undo(); toast('Não tinha desenho dentro do recorte'); }
+}
+const FONTS = [['Outfit, sans-serif', 'Moderna'], ['Georgia, "Times New Roman", serif', 'Clássica'], ['"Comic Sans MS", "Comic Neue", "Chalkboard SE", cursive', 'Divertida'], ['Impact, "Arial Black", "Roboto Condensed", sans-serif', 'Impacto'], ['"Brush Script MT", "Segoe Script", "Dancing Script", cursive', 'Manuscrita'], ['"Courier New", ui-monospace, monospace', 'Máquina']];
+function textDialog(x, y) {
+  if (D.layers.length >= maxLayers()) { toast('Máximo de camadas: junte algumas antes'); return; }
+  let font = ST.font || FONTS[0][0], size = ST.tsize || Math.round(D.w / 12), bold = ST.tbold ?? true, outline = !!ST.toutline;
+  sheet(`<h3>🔤 Texto</h3><textarea class="fld" id="tx" rows="3" style="height:auto;padding:12px 14px;resize:none" placeholder="Escreva aqui…"></textarea>
+    <span class="lbl">Letra</span><div class="chips" id="tf" style="margin-top:0">${FONTS.map(([f, n]) => `<button class="chip" data-f='${f}' aria-pressed="${f === font}" style="font-family:${f.replace(/"/g, "'")}">${n}</button>`).join('')}</div>
+    <div class="row2">Tamanho<input type="range" id="ts" min="12" max="${Math.round(D.w / 2.5)}" value="${size}"><b id="tsv" style="width:46px;text-align:right">${size}</b></div>
+    <div class="chips"><button class="chip" id="tb" aria-pressed="${bold}">𝐁 Negrito</button><button class="chip" id="to" aria-pressed="${outline}">◌ Contorno</button><span class="chip" style="gap:8px">Cor <i style="width:20px;height:20px;border-radius:50%;background:${ST.col};box-shadow:0 0 0 1.5px #fff"></i></span></div>
+    <div id="tprev" style="margin-top:12px;min-height:50px;padding:10px;border-radius:14px;background:${D.bg || '#fff'};color:${ST.col};font-size:26px;overflow:hidden;white-space:pre-wrap;word-break:break-word"></div>
+    <div class="brow"><button class="btn ghost" data-close>Cancelar</button><button class="btn" id="tok">Colocar ✓</button></div>`, (sh, close) => {
+    const q = s => sh.querySelector(s), tx = q('#tx'); setTimeout(() => tx.focus(), 250);
+    const prev = () => { const p = q('#tprev'); p.textContent = tx.value || 'Seu texto'; p.style.fontFamily = font.replace(/"/g, "'"); p.style.fontWeight = bold ? 800 : 500; p.style.webkitTextStroke = outline ? `1.5px ${contrastOf(ST.col)}` : ''; };
+    tx.oninput = prev; prev();
+    q('#tf').onclick = e => { const b = e.target.closest('[data-f]'); if (!b) return; font = b.dataset.f; sh.querySelectorAll('#tf .chip').forEach(z => z.setAttribute('aria-pressed', z === b)); prev(); };
+    q('#ts').oninput = e => { size = +e.target.value; q('#tsv').textContent = size; };
+    q('#tb').onclick = () => { bold = !bold; q('#tb').setAttribute('aria-pressed', bold); prev(); };
+    q('#to').onclick = () => { outline = !outline; q('#to').setAttribute('aria-pressed', outline); prev(); };
+    q('#tok').onclick = () => {
+      const t = tx.value.replace(/\s+$/, ''); if (!t) { toast('Escreva alguma coisa'); return; }
+      Object.assign(ST, { font, tsize: size, tbold: bold, toutline: outline }); saveST(); close();
+      const nl = newLayer('Texto'), c = nl.x; c.font = `${bold ? 800 : 500} ${size}px ${font}`; c.textBaseline = 'top'; c.lineJoin = 'round';
+      t.split('\n').forEach((ln, i) => { const yy = y + i * size * 1.18; if (outline) { c.lineWidth = Math.max(2, size * .14); c.strokeStyle = contrastOf(ST.col); c.strokeText(ln, x, yy); } c.fillStyle = ST.col; c.fillText(ln, x, yy); });
+      const at = D.cur + 1; D.layers.splice(at, 0, nl); D.cur = at;
+      pushUndo({ u: () => { D.layers.splice(D.layers.indexOf(nl), 1); }, r: () => { D.layers.splice(at, 0, nl); D.cur = at; nl.dirty = true; }, bytes: D.w * D.h * 4 });
+      touchDoc(); addRecent(ST.col); startTF(); toast('Arraste para posicionar · 2 dedos giram e aumentam');
+    };
+  });
+}
+const contrastOf = hex => { const [r, g, b] = hex2rgb(hex); return r * .299 + g * .587 + b * .114 > 150 ? '#000000' : '#ffffff'; };
+
+/* ---------- barra de ferramentas de baixo ---------- */
+const DOCK = [['paint', '🖌️', 'Pincel'], ['smudge', '👆', 'Borrar'], ['erase', '🧽', 'Borracha'], ['fill', '🪣', 'Balde'], ['pick', '💧', 'Pegar cor'], ['shape', '📐', 'Formas'], ['text', '🔤', 'Texto'], ['grad', '🌈', 'Degradê'], ['lasso', '✂️', 'Recortar'], ['move', '✥', 'Mover'], ['sym', '❋', 'Simetria'], ['photo', '📷', 'Foto'], ['adj', '🎛️', 'Ajustar'], ['lay', '🗂️', 'Camadas']];
+const BT = ['paint', 'smudge', 'erase'];
+function dockTools() { $('#dTools').innerHTML = DOCK.map(([k, e, n]) => `<button class="dt" data-dt="${k}">${e}<small>${n}</small></button>`).join(''); dockMark(); }
+function dockMark() { document.querySelectorAll('#dTools .dt').forEach(b => { const k = b.dataset.dt; b.classList.toggle('on', k === 'pick' ? pickMode : k === 'move' ? !!TF : k === 'adj' ? !!ADJ : k === 'sym' ? ST.sym !== 'off' : k === 'lay' ? pnlKind === 'lay' : k === ST.tool && !pickMode); }); }
+let dockBrFor = '';
+function dockTop() {
+  const tk = toolKey(), cols = [...new Set([...ST.recents, ...ST.mine])].slice(0, 12);
+  const brs = dockBrFor === tk ? null : BR.map(b => `<button class="db" data-db="${b.id}"><canvas></canvas>${b.n}</button>`).join('');
+  if (brs != null) { $('#dBrs').innerHTML = brs; dockBrFor = tk; $('#dBrs').querySelectorAll('.db').forEach(bt => previewStroke(bt.querySelector('canvas'), BRI[bt.dataset.db], tk, 13)); }
+  $('#dBrs').querySelectorAll('.db').forEach(b => b.classList.toggle('on', b.dataset.db === ST.b[tk] && BT.includes(ST.tool)));
+  $('#dCols').innerHTML = `<button class="dc dcur" data-dcol="open" style="--c:${ST.col}" aria-label="Escolher cor"></button>${cols.map(c => `<button class="dc ${c === ST.col ? 'on' : ''}" data-dcol="${c}" style="--c:${c}"></button>`).join('')}`;
+}
+$('#dock').addEventListener('click', e => {
+  let b;
+  if ((b = e.target.closest('[data-dcol]'))) { if (b.dataset.dcol === 'open') { pnlKind === 'col' ? closePnl() : colorPanel(); } else setColor(b.dataset.dcol); dockTop(); return; }
+  if ((b = e.target.closest('[data-db]'))) { const tk = BT.includes(ST.tool) ? ST.tool : 'paint'; ST.b[tk] = b.dataset.db; saveST(); if (!BT.includes(ST.tool)) setTool('paint'); railUI(); dockTop(); if (pnlKind === 'brush') brushPanel(); return; }
+  if (!(b = e.target.closest('[data-dt]'))) return; const k = b.dataset.dt;
+  if (TF || ADJ) { if (k === 'move' || k === 'adj') return; toast('Primeiro toque em Aplicar ✓ ou Cancelar'); return; }
+  if (k === 'pick') { $('#bPick').click(); dockMark(); return; }
+  if (k === 'move') { closePnl(); startTF(); dockMark(); return; }
+  if (k === 'adj') { closePnl(); startADJ(); dockMark(); return; }
+  if (k === 'photo') { if (D.layers.length >= maxLayers()) toast('Máximo de camadas'); else importPhoto(); return; }
+  if (k === 'lay') { $('#bLay').click(); dockMark(); return; }
+  if (k === 'sym') { symPanel(); return; }
+  if (pickMode) { pickMode = false; $('#bPick').classList.remove('on'); }
+  setTool(k);
+  const tips = { shape: '📐 Arraste na tela para fazer a forma', text: '🔤 Toque onde quer escrever', grad: '🌈 Arraste para fazer o degradê', lasso: '✂️ Contorne o que quer recortar' }; if (tips[k] && ST.tool === k) toast(tips[k]);
+});
+function symPanel() {
+  const sy = [['off', 'Sem simetria'], ['v', '↔ Espelho'], ['q', '✚ 4 lados'], ['m6', '❋ Mandala 6'], ['m8', '✺ Mandala 8']];
+  openPnl('sym', `<div class="ph"><h3>❋ Simetria</h3></div><div class="chips" style="margin-top:0">${sy.map(([k, n]) => `<button class="chip" data-sy="${k}" aria-pressed="${ST.sym === k}">${n}</button>`).join('')}</div><p class="mixtip">O que você desenha de um lado aparece espelhado do outro. Ótimo para rostos, mandalas e logotipos.</p>`, p => p.addEventListener('click', e => { const b = e.target.closest('[data-sy]'); if (!b) return; ST.sym = b.dataset.sy; saveST(); closePnl(); dockMark(); req(); toast(ST.sym === 'off' ? 'Simetria desligada' : 'Simetria ligada ❋'); }));
+}
+
 /* ---------- avisos e folhas ---------- */
 let tT = null;
 function toast(m) { const t = $('#toast'); t.textContent = m; t.classList.add('on'); clearTimeout(tT); tT = setTimeout(() => t.classList.remove('on'), 2300); }
@@ -659,7 +764,7 @@ addEventListener('pagehide', () => saveDoc());
 function setupDoc(d) {
   D = d; sc = mkC(D.w, D.h); scx = sc.getContext('2d'); tmp = mkC(D.w, D.h); tmpx = tmp.getContext('2d', { willReadFrequently: true }); bc = mkC(D.w, D.h); bcx = bc.getContext('2d', { willReadFrequently: true });
   UN = []; RE = []; unBytes = 0; TF = null; ADJ = null; Sk = null; P.clear();
-  $('#gal').hidden = true; $('#ed').hidden = false; closePnl(); toolUI(); railUI(); undoUI(); fitView(); history.pushState({ ed: 1 }, '');
+  $('#gal').hidden = true; $('#ed').hidden = false; closePnl(); dockBrFor = ''; dockTools(); toolUI(); railUI(); undoUI(); fitView(); history.pushState({ ed: 1 }, '');
 }
 async function openDoc(id) {
   const m = await db.get('meta', id); if (!m) return; toast('Abrindo…');

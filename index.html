@@ -27,10 +27,6 @@
     <button class="tb" id="bGal" aria-label="Galeria"><svg viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="7" height="7" rx="2"/><rect x="13.5" y="3.5" width="7" height="7" rx="2"/><rect x="3.5" y="13.5" width="7" height="7" rx="2"/><rect x="13.5" y="13.5" width="7" height="7" rx="2"/></svg></button>
     <button class="tb" id="bMenu" aria-label="Mais opções"><svg viewBox="0 0 24 24"><path d="M12 3.5l1.9 2.3 3-.4.6 2.9 2.7 1.4-1.2 2.7 1.2 2.7-2.7 1.4-.6 2.9-3-.4L12 20.5l-1.9-2.3-3 .4-.6-2.9-2.7-1.4 1.2-2.7-1.2-2.7 2.7-1.4.6-2.9 3 .4z"/><circle cx="12" cy="12" r="3"/></svg></button>
     <span class="sp"></span>
-    <button class="tb tool" data-tool="paint" aria-label="Pincel"><svg viewBox="0 0 24 24"><path d="M14.5 4.5l5 5L11 18l-5-5z"/><path d="M6 13c-2 0-3 1.5-3 3.5 0 1.5-.5 2.5-1.5 3 3 .5 7-.5 7.5-3.5"/></svg></button>
-    <button class="tb tool" data-tool="smudge" aria-label="Borrar"><svg viewBox="0 0 24 24"><path d="M9 11V5.5a1.5 1.5 0 0 1 3 0V10m0-1.5a1.5 1.5 0 0 1 3 0V11m0-1a1.5 1.5 0 0 1 3 0v4.5c0 3.5-2.5 6-6 6s-4.5-1.5-6-4L4.5 14a1.6 1.6 0 0 1 2.5-2L9 14"/></svg></button>
-    <button class="tb tool" data-tool="erase" aria-label="Borracha"><svg viewBox="0 0 24 24"><path d="M8.5 19.5L3.8 14.8a2 2 0 0 1 0-2.8L12 3.8a2 2 0 0 1 2.8 0l5.4 5.4a2 2 0 0 1 0 2.8L12.7 19.5z"/><path d="M8.5 19.5H20M7 9.5l7.5 7.5"/></svg></button>
-    <button class="tb tool" data-tool="fill" aria-label="Balde"><svg viewBox="0 0 24 24"><path d="M5 11l7-7 7.5 7.5-6.5 6.5a2 2 0 0 1-2.8 0L5 13.8a2 2 0 0 1 0-2.8z"/><path d="M5 11h14.5M20 15.5s1.8 2.2 1.8 3.4a1.8 1.8 0 0 1-3.6 0c0-1.2 1.8-3.4 1.8-3.4z"/></svg></button>
     <button class="tb" id="bLay" aria-label="Camadas"><svg viewBox="0 0 24 24"><path d="M12 3.5l9 4.8-9 4.8-9-4.8z"/><path d="M3 12.2l9 4.8 9-4.8M3 16.1l9 4.8 9-4.8"/></svg></button>
     <button class="tb" id="bCol" aria-label="Cor"><i></i></button>
   </div>
@@ -41,6 +37,7 @@
     <button class="rb" id="bUndo" aria-label="Desfazer"><svg viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg></button>
     <button class="rb" id="bRedo" aria-label="Refazer"><svg viewBox="0 0 24 24"><path d="M15 14l5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></svg></button>
   </div>
+  <div id="dock"><div class="drow"><span id="dCols" class="dgrp"></span><span class="dsep"></span><span id="dBrs" class="dgrp"></span></div><div class="drow" id="dTools"></div></div>
   <div id="modebar" hidden></div>
   <div id="pnl" hidden></div>
   <div id="hud"><i id="hudC"></i><b id="hudT"></b></div>
